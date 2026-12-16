@@ -83,6 +83,7 @@
     closeLoginBtn: document.getElementById("close-login-btn"),
     cancelLoginBtn: document.getElementById("cancel-login-btn"),
     loginForm: document.getElementById("login-form"),
+    adminEmailInput: document.getElementById("admin-email"),
     adminPasswordInput: document.getElementById("admin-password"),
 
     // Admin Bar
@@ -235,10 +236,12 @@
             state.retailShops = window.DEFAULT_CONFIG.retailShops || [];
           }
           
-          // Write back to Firebase
-          configRef.set(state).catch(function(err) {
-            console.error("Failed to auto-upgrade Firebase config:", err);
-          });
+          // Write back to Firebase (only an admin may write; visitors just render the upgraded copy)
+          if (canWriteFirebase()) {
+            configRef.set(state).catch(function(err) {
+              console.error("Failed to auto-upgrade Firebase config:", err);
+            });
+          }
         }
 
         localStorage.setItem("bloq_saigon_config", JSON.stringify(state));
@@ -248,6 +251,7 @@
         console.log("Config synced from Firebase.");
       } else {
         // Firebase is empty (first time) — push defaults to Firebase
+        if (!canWriteFirebase()) return;
         console.log("Firebase empty, pushing defaults...");
         configRef.set(state).then(function() {
           console.log("Defaults pushed to Firebase.");
@@ -273,15 +277,24 @@
     }
   }
 
+  function setAdmin(value) {
+    isAdmin = value;
+    document.body.classList.toggle("admin-logged-in", value);
+  }
+
+  // Admin state comes from Firebase Auth; database rules decide who may actually write.
   function checkAdminSession() {
-    const session = sessionStorage.getItem("bloq_admin_active");
-    if (session === "true") {
-      isAdmin = true;
-      document.body.classList.add("admin-logged-in");
-    } else {
-      isAdmin = false;
-      document.body.classList.remove("admin-logged-in");
-    }
+    sessionStorage.removeItem("bloq_admin_active"); // legacy flag from the old client-side password check
+    setAdmin(false);
+    if (!firebaseReady) return;
+    firebase.auth().onAuthStateChanged(function(user) {
+      setAdmin(!!user);
+      renderAll();
+    });
+  }
+
+  function canWriteFirebase() {
+    return firebaseReady && configRef && !!firebase.auth().currentUser;
   }
 
   // ==========================================================================
@@ -834,7 +847,7 @@
   function openLoginModal() {
     els.adminLoginModal.classList.add("open");
     els.adminPasswordInput.value = "";
-    setTimeout(() => els.adminPasswordInput.focus(), 100);
+    setTimeout(() => (els.adminEmailInput.value ? els.adminPasswordInput : els.adminEmailInput).focus(), 100);
   }
 
   function closeLoginModal() {
@@ -843,28 +856,38 @@
 
   function handleLogin(e) {
     e.preventDefault();
-    const password = els.adminPasswordInput.value;
-    
-    // Check credentials
-    if (password === "BLOQ2026TranNgocDien") {
-      isAdmin = true;
-      sessionStorage.setItem("bloq_admin_active", "true");
-      document.body.classList.add("admin-logged-in");
-      closeLoginModal();
-      renderAll();
-      showToast("Access Granted. BLOQ CMS enabled.");
-    } else {
-      showToast("Incorrect Password!", "error");
-      els.adminPasswordInput.select();
+    if (!firebaseReady) {
+      showToast("Cannot reach the server. Try again later.", "error");
+      return;
     }
+    const email = els.adminEmailInput.value.trim();
+    const password = els.adminPasswordInput.value;
+
+    // Session persistence matches the old behaviour: closing the tab logs out.
+    firebase.auth().setPersistence(firebase.auth.Auth.Persistence.SESSION)
+      .then(function() {
+        return firebase.auth().signInWithEmailAndPassword(email, password);
+      })
+      .then(function() {
+        closeLoginModal();
+        showToast("Access Granted. BLOQ CMS enabled.");
+      })
+      .catch(function(err) {
+        console.error("Admin sign-in failed:", err.code);
+        showToast("Incorrect email or password!", "error");
+        els.adminPasswordInput.select();
+      });
   }
 
   function handleLogout() {
-    isAdmin = false;
-    sessionStorage.removeItem("bloq_admin_active");
-    document.body.classList.remove("admin-logged-in");
-    renderAll();
-    showToast("Logged out from admin session.", "info");
+    const done = function() { showToast("Logged out from admin session.", "info"); };
+    if (firebaseReady) {
+      firebase.auth().signOut().then(done);
+    } else {
+      setAdmin(false);
+      renderAll();
+      done();
+    }
   }
 
   // ==========================================================================
