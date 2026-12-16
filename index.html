@@ -232,12 +232,16 @@
       <button id="close-login-btn" class="modal-close">&times;</button>
       <div class="modal-header">
         <h3>Admin Authentication</h3>
-        <p>Enter password to unlock editing capabilities</p>
+        <p>Sign in with your admin account to unlock editing</p>
       </div>
       <form id="login-form" class="modal-form">
         <div class="form-group">
+          <label for="admin-email">Email</label>
+          <input type="email" id="admin-email" placeholder="admin@example.com" autocomplete="username" required autofocus>
+        </div>
+        <div class="form-group">
           <label for="admin-password">Password</label>
-          <input type="password" id="admin-password" placeholder="Enter password" required autofocus>
+          <input type="password" id="admin-password" placeholder="Enter password" autocomplete="current-password" required>
         </div>
         <div class="form-actions">
           <button type="button" id="cancel-login-btn" class="btn btn-secondary">Cancel</button>
@@ -507,6 +511,7 @@
   <!-- Firebase SDK (CDN - compat mode for vanilla JS) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 
   <!-- Data & Application Logic scripts -->
   <script src="data.js?v=2.4"></script>
